@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/idityage/goagent/core"
@@ -411,10 +412,5 @@ func objectValue(value any) map[string]any {
 }
 
 func containsBuilder(items []*toolBuilder, target *toolBuilder) bool {
-	for _, item := range items {
-		if item == target {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(items, target)
 }

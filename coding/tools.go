@@ -512,7 +512,7 @@ func firstChangedLine(oldText, newText string) int {
 	oldLines := strings.Split(oldText, "\n")
 	newLines := strings.Split(newText, "\n")
 	n := min(len(newLines), len(oldLines))
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if oldLines[i] != newLines[i] {
 			return i + 1
 		}

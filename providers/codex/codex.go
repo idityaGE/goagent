@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"runtime"
@@ -211,9 +212,7 @@ func buildHeaders(config Config, creds Credentials) map[string]string {
 		"accept":             "text/event-stream",
 		"content-type":       "application/json",
 	}
-	for key, value := range config.Headers {
-		headers[key] = value
-	}
+	maps.Copy(headers, config.Headers)
 	return headers
 }
 

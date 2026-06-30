@@ -40,6 +40,30 @@ func (f PermissionFunc) Allow(ctx context.Context, req PermissionRequest) error 
 	return f(ctx, req)
 }
 
+type PermissionDeniedError struct {
+	Request PermissionRequest
+	Reason  string
+}
+
+func (e PermissionDeniedError) Error() string {
+	reason := e.Reason
+	if reason == "" {
+		reason = "permission denied"
+	}
+	return fmt.Sprintf("%s: %s", reason, e.Request.Action)
+}
+
+// DenyMutatingPolicy is the safe headless default. Frontends should provide a
+// policy that asks the user or explicitly opts into allow/deny-all behavior.
+type DenyMutatingPolicy struct{}
+
+func (DenyMutatingPolicy) Allow(_ context.Context, req PermissionRequest) error {
+	if req.Action == ActionRead {
+		return nil
+	}
+	return PermissionDeniedError{Request: req}
+}
+
 type Config struct {
 	Root               string
 	MaxOutputBytes     int
