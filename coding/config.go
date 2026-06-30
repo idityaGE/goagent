@@ -24,10 +24,23 @@ const (
 	ActionBash  Action = "bash"
 )
 
+type PermissionPreviewKind string
+
+const (
+	PreviewNone    PermissionPreviewKind = ""
+	PreviewCommand PermissionPreviewKind = "command"
+	PreviewText    PermissionPreviewKind = "text"
+	PreviewDiff    PermissionPreviewKind = "diff"
+)
+
 type PermissionRequest struct {
-	Action  Action
-	Path    string
-	Command string
+	Action      Action
+	Path        string
+	Command     string
+	PreviewKind PermissionPreviewKind
+	Preview     string
+	ToolName    string
+	ToolCallID  string
 }
 
 type PermissionPolicy interface {

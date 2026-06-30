@@ -343,3 +343,105 @@ func newSessionID() string {
 	}
 	return fmt.Sprintf("session-%d-%d", time.Now().UTC().UnixNano(), os.Getpid())
 }
+
+type SessionInfo struct {
+	ID            string
+	Title         string
+	Provider      string
+	Model         string
+	WorkspaceRoot string
+	SessionPath   string
+	CreatedAt     time.Time
+}
+
+func (s *CodingSession) Info() SessionInfo {
+	return SessionInfo{
+		ID:            s.ID,
+		Title:         s.record.Title,
+		Provider:      s.ProviderName,
+		Model:         s.Model,
+		WorkspaceRoot: s.WorkspaceRoot,
+		SessionPath:   s.record.Path,
+		CreatedAt:     s.record.CreatedAt,
+	}
+}
+
+func (s *CodingSession) Messages() []core.Message {
+	return s.Harness.Messages()
+}
+
+func ListSessions(ctx context.Context, home string) ([]SessionInfo, error) {
+	paths, err := ResolvePaths(home)
+	if err != nil {
+		return nil, err
+	}
+	index := session.NewIndex(paths.SessionIndex)
+	records, err := index.List()
+	if err != nil {
+		return nil, err
+	}
+	var list []SessionInfo
+	for _, record := range records {
+		list = append(list, SessionInfo{
+			ID:            record.ID,
+			Title:         record.Title,
+			Provider:      record.Provider,
+			Model:         record.Model,
+			WorkspaceRoot: record.Root,
+			SessionPath:   record.Path,
+			CreatedAt:     record.CreatedAt,
+		})
+	}
+	return list, nil
+}
+
+func LoadLatest(ctx context.Context, cfg SessionConfig) (*CodingSession, error) {
+	paths, err := ResolvePaths(cfg.Home)
+	if err != nil {
+		return nil, err
+	}
+	index := session.NewIndex(paths.SessionIndex)
+	records, err := index.List()
+	if err != nil {
+		return nil, err
+	}
+	if len(records) == 0 {
+		return nil, fmt.Errorf("no sessions found")
+	}
+	latest := records[0]
+	cfg.SessionID = latest.ID
+	cfg.SessionPath = latest.Path
+	return Load(ctx, cfg)
+}
+
+type RunEvent struct {
+	AgentEvent *agent.Event
+	Err        error
+	Done       bool
+}
+
+func (s *CodingSession) PromptAsync(ctx context.Context, prompt string) <-chan RunEvent {
+	ch := make(chan RunEvent, 1)
+	go func() {
+		defer close(ch)
+		err := s.Prompt(ctx, prompt, func(ev agent.Event) error {
+			ch <- RunEvent{AgentEvent: &ev}
+			return nil
+		})
+		ch <- RunEvent{Err: err, Done: true}
+	}()
+	return ch
+}
+
+func (s *CodingSession) ContinueAsync(ctx context.Context) <-chan RunEvent {
+	ch := make(chan RunEvent, 1)
+	go func() {
+		defer close(ch)
+		err := s.Continue(ctx, func(ev agent.Event) error {
+			ch <- RunEvent{AgentEvent: &ev}
+			return nil
+		})
+		ch <- RunEvent{Err: err, Done: true}
+	}()
+	return ch
+}

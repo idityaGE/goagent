@@ -61,7 +61,12 @@ func readTool(cfg Config) agent.Tool {
 			if err != nil {
 				return core.ToolResult{}, err
 			}
-			if err := cfg.allow(ctx, PermissionRequest{Action: ActionRead, Path: path}); err != nil {
+			if err := cfg.allow(ctx, PermissionRequest{
+				Action:     ActionRead,
+				Path:       path,
+				ToolName:   "read",
+				ToolCallID: call.ID,
+			}); err != nil {
 				return core.ToolResult{}, err
 			}
 			offset, hasOffset, err := optionalIntArg(call.Arguments, "offset")
@@ -176,7 +181,23 @@ func writeTool(cfg Config) agent.Tool {
 			if err != nil {
 				return core.ToolResult{}, err
 			}
-			if err := cfg.allow(ctx, PermissionRequest{Action: ActionWrite, Path: path}); err != nil {
+			var previewKind PermissionPreviewKind = PreviewText
+			var preview string = content
+			if _, err := os.Stat(path); err == nil {
+				if oldData, err := os.ReadFile(path); err == nil {
+					previewKind = PreviewDiff
+					preview = udiff.Unified(path, path, string(oldData), content)
+				}
+			}
+			req := PermissionRequest{
+				Action:      ActionWrite,
+				Path:        path,
+				PreviewKind: previewKind,
+				Preview:     preview,
+				ToolName:    "write",
+				ToolCallID:  call.ID,
+			}
+			if err := cfg.allow(ctx, req); err != nil {
 				return core.ToolResult{}, err
 			}
 			lock := fileLock(path)
@@ -238,9 +259,6 @@ func editTool(cfg Config) agent.Tool {
 			if err != nil {
 				return core.ToolResult{}, err
 			}
-			if err := cfg.allow(ctx, PermissionRequest{Action: ActionEdit, Path: path}); err != nil {
-				return core.ToolResult{}, err
-			}
 			edits, err := parseEdits(call.Arguments)
 			if err != nil {
 				return core.ToolResult{}, err
@@ -252,9 +270,6 @@ func editTool(cfg Config) agent.Tool {
 			if info.IsDir() {
 				return core.ToolResult{}, ToolInputError{Message: "could not edit file; path is a directory: " + path}
 			}
-			lock := fileLock(path)
-			lock.Lock()
-			defer lock.Unlock()
 			data, err := os.ReadFile(path)
 			if err != nil {
 				return core.ToolResult{}, err
@@ -266,17 +281,33 @@ func editTool(cfg Config) agent.Tool {
 				bom = "\ufeff"
 				content = strings.TrimPrefix(content, "\ufeff")
 			}
-			ending := detectLineEnding(content)
 			base := normalizeLF(content)
 			updated, err := applyEdits(base, edits, path)
 			if err != nil {
 				return core.ToolResult{}, err
 			}
+			patch := udiff.Unified(path, path, base, updated)
+
+			req := PermissionRequest{
+				Action:      ActionEdit,
+				Path:        path,
+				PreviewKind: PreviewDiff,
+				Preview:     patch,
+				ToolName:    "edit",
+				ToolCallID:  call.ID,
+			}
+			if err := cfg.allow(ctx, req); err != nil {
+				return core.ToolResult{}, err
+			}
+
+			lock := fileLock(path)
+			lock.Lock()
+			defer lock.Unlock()
+			ending := detectLineEnding(content)
 			final := bom + restoreLineEndings(updated, ending)
 			if err := atomicWrite(path, []byte(final)); err != nil {
 				return core.ToolResult{}, err
 			}
-			patch := udiff.Unified(path, path, base, updated)
 			firstChanged := firstChangedLine(base, updated)
 			return core.ToolResult{
 				ToolCallID: call.ID,
@@ -321,7 +352,15 @@ func bashTool(cfg Config) agent.Tool {
 			if hasTimeout && timeout <= 0 {
 				return core.ToolResult{}, ToolInputError{Message: "timeout must be greater than 0"}
 			}
-			if err := cfg.allow(ctx, PermissionRequest{Action: ActionBash, Command: command}); err != nil {
+			req := PermissionRequest{
+				Action:      ActionBash,
+				Command:     command,
+				PreviewKind: PreviewCommand,
+				Preview:     command,
+				ToolName:    "bash",
+				ToolCallID:  call.ID,
+			}
+			if err := cfg.allow(ctx, req); err != nil {
 				return core.ToolResult{}, err
 			}
 			runCtx := ctx

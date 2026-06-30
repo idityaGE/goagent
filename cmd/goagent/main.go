@@ -9,6 +9,7 @@ import (
 
 	"github.com/idityage/goagent/agent"
 	"github.com/idityage/goagent/app"
+	"github.com/idityage/goagent/internal/tui"
 )
 
 func main() {
@@ -32,19 +33,34 @@ func run(ctx context.Context, args []string) error {
 	maxTools := flags.Int("max-parallel-tools", 4, "maximum parallel tool executions")
 	yes := flags.Bool("yes", false, "allow write, edit, and bash tools")
 	denyTools := flags.Bool("deny-tools", false, "deny write, edit, and bash tools")
+	tuiFlag := flags.Bool("tui", false, "force TUI mode")
+	printFlag := flags.Bool("print", false, "force print mode")
+	continueFlag := flags.Bool("continue", false, "continue the latest session")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if *yes && *denyTools {
 		return fmt.Errorf("--yes and --deny-tools cannot be used together")
 	}
+	if *tuiFlag && *printFlag {
+		return fmt.Errorf("--tui and --print cannot be used together")
+	}
 	prompt := strings.TrimSpace(strings.Join(flags.Args(), " "))
-	if prompt == "" {
+
+	useTUI := false
+	if *tuiFlag {
+		useTUI = true
+	} else if *printFlag {
+		useTUI = false
+	} else {
+		useTUI = (prompt == "")
+	}
+
+	if !useTUI && prompt == "" {
 		return fmt.Errorf("prompt is required")
 	}
 
-	policy := newCLIPermissionPolicy(os.Stdin, os.Stderr, *yes, *denyTools)
-	codingSession, err := app.Load(ctx, app.SessionConfig{
+	cfg := app.SessionConfig{
 		ProviderName:     *providerName,
 		Model:            *model,
 		SystemPrompt:     *system,
@@ -54,8 +70,25 @@ func run(ctx context.Context, args []string) error {
 		Home:             *home,
 		MaxTurns:         *maxTurns,
 		MaxParallelTools: *maxTools,
-		PermissionPolicy: policy,
-	})
+	}
+
+	if useTUI {
+		if *continueFlag {
+			cfg.SessionID = "latest"
+		}
+		return tui.Run(ctx, cfg)
+	}
+
+	policy := newCLIPermissionPolicy(os.Stdin, os.Stderr, *yes, *denyTools)
+	cfg.PermissionPolicy = policy
+
+	var codingSession *app.CodingSession
+	var err error
+	if *continueFlag {
+		codingSession, err = app.LoadLatest(ctx, cfg)
+	} else {
+		codingSession, err = app.Load(ctx, cfg)
+	}
 	if err != nil {
 		return err
 	}
