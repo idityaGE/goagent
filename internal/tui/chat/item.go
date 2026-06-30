@@ -57,13 +57,14 @@ func (t *ThinkingItem) Render(width int) string {
 }
 
 type ToolItem struct {
-	ID       string
-	Name     string
-	Command  string
-	Running  bool
-	Finished bool
-	Success  bool
-	Result   string
+	ID        string
+	Name      string
+	Command   string
+	Running   bool
+	Finished  bool
+	Success   bool
+	Result    string
+	Collapsed bool
 }
 
 func (t *ToolItem) Kind() ItemKind { return ItemTool }
@@ -82,23 +83,27 @@ func (t *ToolItem) Render(width int) string {
 	}
 
 	header := fmt.Sprintf("🛠️  Tool: %s (%s)", lipgloss.NewStyle().Bold(true).Render(t.Name), status)
+
+	styleCard := lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color("240")).
+		Padding(0, 1)
+
+	if t.Collapsed {
+		return styleCard.Render(header+" (collapsed)") + "\n"
+	}
+
 	content := header
 	if t.Command != "" {
 		content += "\n" + lipgloss.NewStyle().Foreground(lipgloss.Color("245")).Render("Cmd: "+t.Command)
 	}
 	if t.Result != "" {
-		// Truncate result display to fit visually
 		res := t.Result
 		if len(res) > 300 {
 			res = res[:300] + "..."
 		}
 		content += "\n" + lipgloss.NewStyle().Foreground(lipgloss.Color("242")).Render(res)
 	}
-
-	styleCard := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("240")).
-		Padding(0, 1)
 
 	return styleCard.Render(content) + "\n"
 }

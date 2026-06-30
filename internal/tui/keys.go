@@ -23,8 +23,8 @@ var Keys = KeyMap{
 		key.WithHelp("enter", "submit"),
 	),
 	Newline: key.NewBinding(
-		key.WithKeys("ctrl+j", "alt+enter"),
-		key.WithHelp("ctrl+j", "newline"),
+		key.WithKeys("shift+enter", "ctrl+j", "alt+enter"),
+		key.WithHelp("shift+enter", "newline"),
 	),
 	Cancel: key.NewBinding(
 		key.WithKeys("ctrl+c"),

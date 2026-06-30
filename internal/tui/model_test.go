@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/idityage/goagent/agent"
@@ -135,5 +136,30 @@ func TestTUIPermissionPolicyAllow(t *testing.T) {
 	err2 := policy.Allow(context.Background(), req)
 	if err2 != nil {
 		t.Fatalf("Cached Allow failed: %v", err2)
+	}
+}
+
+func TestSlashCommands(t *testing.T) {
+	policy := NewTUIPermissionPolicy()
+	cfg := app.SessionConfig{}
+	m := NewModel(nil, cfg, policy)
+
+	// Test /compact command
+	m.items = append(m.items, &chat.ThinkingItem{Text: "thinking step", Collapsed: false})
+	m.handleSlashCommand("/compact")
+	if len(m.items) != 2 {
+		t.Fatalf("expected 2 items, got %d", len(m.items))
+	}
+	ti := m.items[0].(*chat.ThinkingItem)
+	if !ti.Collapsed {
+		t.Error("expected thinking item to be collapsed after /compact")
+	}
+
+	// Test /permissions command
+	m.handleSlashCommand("/permissions")
+	// The last item should contain permission status info
+	lastItem := m.items[len(m.items)-1].(*chat.AssistantItem)
+	if !strings.Contains(lastItem.Text, "Active permission decisions:") {
+		t.Errorf("expected permission status, got %s", lastItem.Text)
 	}
 }

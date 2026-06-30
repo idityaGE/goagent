@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/idityage/goagent/agent"
 	"github.com/idityage/goagent/app"
@@ -11,6 +12,7 @@ import (
 	"github.com/idityage/goagent/internal/tui/chat"
 	"github.com/idityage/goagent/internal/tui/dialog"
 	"github.com/idityage/goagent/internal/tui/styles"
+	"github.com/NimbleMarkets/ntcharts/sparkline"
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
@@ -55,6 +57,9 @@ type Model struct {
 	policy    *TUIPermissionPolicy
 	cancelRun context.CancelFunc
 	runChan   <-chan app.RunEvent
+
+	latencies []float64
+	runStart  time.Time
 }
 
 type sessionLoadedMsg struct {
@@ -204,6 +209,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 
 	switch msg := msg.(type) {
+	case tea.MouseClickMsg:
+		if m.overlay == OverlayNone {
+			clickLine := msg.Y - m.chatViewport.YPosition + m.chatViewport.YOffset()
+			item := m.itemAtLine(clickLine)
+			if item != nil {
+				if ti, ok := item.(*chat.ThinkingItem); ok {
+					ti.Collapsed = !ti.Collapsed
+					m.updateViewportContent()
+				} else if tItem, ok := item.(*chat.ToolItem); ok {
+					tItem.Collapsed = !tItem.Collapsed
+					m.updateViewportContent()
+				}
+			}
+		}
+
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
@@ -237,6 +257,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case runDoneMsg:
 		m.running = false
 		m.runChan = nil
+		if !m.runStart.IsZero() {
+			m.latencies = append(m.latencies, time.Since(m.runStart).Seconds())
+		}
 		if msg.Err != nil && msg.Err != context.Canceled {
 			m.items = append(m.items, &chat.ErrorItem{Text: msg.Err.Error()})
 		}
@@ -355,6 +378,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case msg.String() == "enter":
 			if !m.running && strings.TrimSpace(m.input.Value()) != "" {
 				val := m.input.Value()
+				if strings.HasPrefix(val, "/") {
+					m.input.SetValue("")
+					cmd := m.handleSlashCommand(val)
+					if cmd != nil {
+						cmds = append(cmds, cmd)
+					}
+					return m, tea.Batch(cmds...)
+				}
 				m.items = append(m.items, &chat.UserItem{Text: val})
 				m.input.SetValue("")
 				m.followOutput = true
@@ -362,16 +393,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 				runCtx, cancel := context.WithCancel(context.Background())
 				m.cancelRun = cancel
+				m.runStart = time.Now()
 				m.running = true
 				ch := m.session.PromptAsync(runCtx, val)
 				m.runChan = ch
 
-				// We also trigger wait command and runDoneMsg monitor
-				cmds = append(cmds, waitForRunEvent(ch))
+				// We also trigger wait command, spinner tick, and runDoneMsg monitor
+				cmds = append(cmds, waitForRunEvent(ch), m.spinner.Tick)
 
 			}
 
-		case msg.String() == "ctrl+j":
+		case key.Matches(msg, Keys.Newline):
 			m.input.InsertString("\n")
 
 		default:
@@ -458,6 +490,7 @@ func (m *Model) updateViewportContent() {
 func (m Model) View() tea.View {
 	v := tea.NewView("")
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
 
 	// 1. Build normal view layout
 	var statusStr string
@@ -477,7 +510,15 @@ func (m Model) View() tea.View {
 		modelName = info.Model
 	}
 
-	header := styles.HeaderStyle.Render(fmt.Sprintf("goagent │ %s │ %s (%s) │ status: %s", sessionID, modelName, providerName, statusStr))
+	var latencyStr string
+	if len(m.latencies) > 0 {
+		sl := sparkline.New(10, 1)
+		sl.PushAll(m.latencies)
+		sl.DrawColumnsOnly()
+		latencyStr = " │ Latency: " + strings.ReplaceAll(sl.View(), "\n", "")
+	}
+
+	header := styles.HeaderStyle.Render(fmt.Sprintf("goagent │ %s │ %s (%s) │ status: %s%s", sessionID, modelName, providerName, statusStr, latencyStr))
 	
 	// Main viewport
 	viewportStr := m.chatViewport.View()
@@ -515,4 +556,111 @@ func (m Model) View() tea.View {
 
 	v.SetContent(mainLayout)
 	return v
+}
+
+func (m *Model) itemAtLine(lineIndex int) chat.Item {
+	currentLine := 0
+	for _, item := range m.items {
+		rendered := item.Render(m.chatViewport.Width())
+		itemLines := len(strings.Split(rendered, "\n"))
+		if lineIndex >= currentLine && lineIndex < currentLine+itemLines {
+			return item
+		}
+		currentLine += itemLines + 1
+	}
+	return nil
+}
+
+func (m *Model) handleSlashCommand(cmd string) tea.Cmd {
+	parts := strings.Fields(cmd)
+	if len(parts) == 0 {
+		return nil
+	}
+
+	switch parts[0] {
+	case "/compact":
+		anyCollapsed := false
+		for _, item := range m.items {
+			if ti, ok := item.(*chat.ThinkingItem); ok {
+				if !ti.Collapsed {
+					anyCollapsed = true
+					break
+				}
+			}
+			if tItem, ok := item.(*chat.ToolItem); ok {
+				if !tItem.Collapsed {
+					anyCollapsed = true
+					break
+				}
+			}
+		}
+		for _, item := range m.items {
+			if ti, ok := item.(*chat.ThinkingItem); ok {
+				ti.Collapsed = anyCollapsed
+			}
+			if tItem, ok := item.(*chat.ToolItem); ok {
+				tItem.Collapsed = anyCollapsed
+			}
+		}
+		m.items = append(m.items, &chat.AssistantItem{
+			Text: fmt.Sprintf("All thinking and tool items are now compact: %v", anyCollapsed),
+		})
+		m.updateViewportContent()
+		return nil
+
+	case "/sessions":
+		m.overlay = OverlaySessions
+		m.sessions = dialog.NewSessionPickerState()
+		return listSessionsCmd(m.config.Home)
+
+	case "/model":
+		if len(parts) < 2 {
+			m.items = append(m.items, &chat.AssistantItem{
+				Text: fmt.Sprintf("Current model: `%s` (%s)", m.config.Model, m.config.ProviderName),
+			})
+			m.updateViewportContent()
+			return nil
+		}
+		modelArg := parts[1]
+		prov := m.config.ProviderName
+		mod := modelArg
+		if idx := strings.Index(modelArg, "/"); idx != -1 {
+			prov = modelArg[:idx]
+			mod = modelArg[idx+1:]
+		}
+		m.config.ProviderName = prov
+		m.config.Model = mod
+		m.items = append(m.items, &chat.AssistantItem{
+			Text: fmt.Sprintf("Switching to model `%s` using provider `%s`...", mod, prov),
+		})
+		m.updateViewportContent()
+		return loadSessionCmd(m.config)
+
+	case "/permissions":
+		var sb strings.Builder
+		sb.WriteString("Active permission decisions:\n")
+		if m.policy == nil || len(m.policy.cache) == 0 {
+			sb.WriteString("- No active session permissions cached.")
+		} else {
+			m.policy.mu.Lock()
+			for key, allowed := range m.policy.cache {
+				status := "Allowed"
+				if !allowed {
+					status = "Denied"
+				}
+				sb.WriteString(fmt.Sprintf("- %s %s: %s\n", key.Action, key.Target, status))
+			}
+			m.policy.mu.Unlock()
+		}
+		m.items = append(m.items, &chat.AssistantItem{Text: sb.String()})
+		m.updateViewportContent()
+		return nil
+
+	default:
+		m.items = append(m.items, &chat.ErrorItem{
+			Text: fmt.Sprintf("Unknown command: %s. Supported: /compact, /sessions, /model, /permissions", parts[0]),
+		})
+		m.updateViewportContent()
+		return nil
+	}
 }

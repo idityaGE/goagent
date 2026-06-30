@@ -65,7 +65,38 @@ func (r StoredCredentialResolver) Resolve(ctx context.Context, providerName stri
 			resolved.AccountID = value
 		}
 	}
+	if resolved.AccessToken == "" && strings.Contains(strings.ToLower(providerName), "codex") {
+		if codexCreds, err := loadCodexAuthJson(); err == nil {
+			resolved.AccessToken = codexCreds.AccessToken
+			if resolved.AccountID == "" {
+				resolved.AccountID = codexCreds.AccountID
+			}
+		}
+	}
 	return resolved, nil
+}
+
+func loadCodexAuthJson() (ResolvedCredentials, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ResolvedCredentials{}, err
+	}
+	path := filepath.Join(home, ".codex", "auth.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ResolvedCredentials{}, err
+	}
+	var auth struct {
+		AccessToken string `json:"access_token"`
+		AccountID   string `json:"account_id"`
+	}
+	if err := json.Unmarshal(data, &auth); err != nil {
+		return ResolvedCredentials{}, err
+	}
+	return ResolvedCredentials{
+		AccessToken: auth.AccessToken,
+		AccountID:   auth.AccountID,
+	}, nil
 }
 
 func LoadCredentials(path string) (CredentialsFile, error) {
