@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/idityage/goagent/core"
@@ -24,7 +25,7 @@ type Entry struct {
 	Type       EntryType       `json:"type"`
 	Time       time.Time       `json:"time"`
 	SessionID  string          `json:"session_id,omitempty"`
-	CreatedAt  time.Time       `json:"created_at,omitempty"`
+	CreatedAt  time.Time       `json:"created_at"`
 	CWD        string          `json:"cwd,omitempty"`
 	Root       string          `json:"root,omitempty"`
 	Title      string          `json:"title,omitempty"`
@@ -163,8 +164,6 @@ func cloneObject(in core.JSONObject) core.JSONObject {
 		return nil
 	}
 	out := make(core.JSONObject, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
+	maps.Copy(out, in)
 	return out
 }

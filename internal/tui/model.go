@@ -6,13 +6,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NimbleMarkets/ntcharts/sparkline"
 	"github.com/idityage/goagent/agent"
 	"github.com/idityage/goagent/app"
 	"github.com/idityage/goagent/core"
 	"github.com/idityage/goagent/internal/tui/chat"
 	"github.com/idityage/goagent/internal/tui/dialog"
 	"github.com/idityage/goagent/internal/tui/styles"
-	"github.com/NimbleMarkets/ntcharts/sparkline"
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
@@ -74,7 +74,7 @@ type sessionsListedMsg struct {
 
 func NewModel(sess *app.CodingSession, cfg app.SessionConfig, policy *TUIPermissionPolicy) Model {
 	spin := spinner.New(spinner.WithSpinner(spinner.Line))
-	
+
 	vp := viewport.New()
 	vp.SoftWrap = true
 
@@ -229,10 +229,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 		headerHeight := 2
 		footerHeight := 5
-		vh := m.height - headerHeight - footerHeight
-		if vh < 5 {
-			vh = 5
-		}
+		vh := max(m.height-headerHeight-footerHeight, 5)
 		m.chatViewport.SetWidth(m.width)
 		m.chatViewport.SetHeight(vh)
 		m.input.SetWidth(m.width)
@@ -519,7 +516,7 @@ func (m Model) View() tea.View {
 	}
 
 	header := styles.HeaderStyle.Render(fmt.Sprintf("goagent │ %s │ %s (%s) │ status: %s%s", sessionID, modelName, providerName, statusStr, latencyStr))
-	
+
 	// Main viewport
 	viewportStr := m.chatViewport.View()
 
@@ -624,9 +621,9 @@ func (m *Model) handleSlashCommand(cmd string) tea.Cmd {
 		modelArg := parts[1]
 		prov := m.config.ProviderName
 		mod := modelArg
-		if idx := strings.Index(modelArg, "/"); idx != -1 {
-			prov = modelArg[:idx]
-			mod = modelArg[idx+1:]
+		if before, after, ok := strings.Cut(modelArg, "/"); ok {
+			prov = before
+			mod = after
 		}
 		m.config.ProviderName = prov
 		m.config.Model = mod

@@ -60,7 +60,7 @@ func DiscoverProjectInstructions(root, cwd string) ([]ProjectInstruction, error)
 	directories := []string{root}
 	if rel != "." {
 		current := root
-		for _, component := range strings.Split(rel, string(filepath.Separator)) {
+		for component := range strings.SplitSeq(rel, string(filepath.Separator)) {
 			current = filepath.Join(current, component)
 			directories = append(directories, current)
 		}

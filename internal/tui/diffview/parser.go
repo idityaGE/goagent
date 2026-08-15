@@ -42,19 +42,19 @@ func ParseUnifiedDiff(diffStr string) ParsedDiff {
 
 	var lineNoA, lineNoB int
 
-	for i := 0; i < len(lines); i++ {
+	for i := range lines {
 		line := lines[i]
 		if line == "" && i == len(lines)-1 {
 			// Skip trailing empty line from split
 			continue
 		}
 
-		if strings.HasPrefix(line, "--- ") {
-			diff.FileA = strings.TrimSpace(strings.TrimPrefix(line, "--- "))
+		if after, ok := strings.CutPrefix(line, "--- "); ok {
+			diff.FileA = strings.TrimSpace(after)
 			continue
 		}
-		if strings.HasPrefix(line, "+++ ") {
-			diff.FileB = strings.TrimSpace(strings.TrimPrefix(line, "+++ "))
+		if after, ok := strings.CutPrefix(line, "+++ "); ok {
+			diff.FileB = strings.TrimSpace(after)
 			continue
 		}
 

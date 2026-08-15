@@ -6,12 +6,12 @@ import (
 	"strconv"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2/formatters"
 	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/alecthomas/chroma/v2/styles"
 	"github.com/aymanbagabas/go-udiff"
 	"github.com/charmbracelet/x/ansi"
-	"charm.land/lipgloss/v2"
 )
 
 type Options struct {
@@ -25,13 +25,13 @@ type Options struct {
 }
 
 var (
-	styleHeader = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("36")) // Cyan-ish
-	styleHunk   = lipgloss.NewStyle().Foreground(lipgloss.Color("242"))          // Dark grey
-	styleLineNum = lipgloss.NewStyle().Foreground(lipgloss.Color("239"))         // Dim grey
+	styleHeader  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("36")) // Cyan-ish
+	styleHunk    = lipgloss.NewStyle().Foreground(lipgloss.Color("242"))           // Dark grey
+	styleLineNum = lipgloss.NewStyle().Foreground(lipgloss.Color("239"))           // Dim grey
 
 	// Premium dark mode friendly colors
 	styleDelete = lipgloss.NewStyle().Foreground(lipgloss.Color("203")).Background(lipgloss.Color("52")) // soft red
-	styleInsert = lipgloss.NewStyle().Foreground(lipgloss.Color("83")).Background(lipgloss.Color("22"))   // soft green
+	styleInsert = lipgloss.NewStyle().Foreground(lipgloss.Color("83")).Background(lipgloss.Color("22"))  // soft green
 )
 
 func RenderUnified(diffStr string, opts Options) string {
@@ -127,10 +127,7 @@ func renderDiff(diff ParsedDiff, opts Options) string {
 			}
 		}
 	}
-	lineNumWidth := len(strconv.Itoa(maxLine))
-	if lineNumWidth < 3 {
-		lineNumWidth = 3
-	}
+	lineNumWidth := max(len(strconv.Itoa(maxLine)), 3)
 
 	if opts.Split && opts.Width >= 140 {
 		return renderSplitDiff(diff, opts, getLineA, getLineB, lineNumWidth)
@@ -251,10 +248,7 @@ func renderSplitDiff(diff ParsedDiff, opts Options, getLineA, getLineB func(int,
 	}
 	middleSepWidth := 3 // " │ "
 	totalDecorations := gutterWidth*2 + middleSepWidth
-	colWidth := (opts.Width - totalDecorations) / 2
-	if colWidth < 10 {
-		colWidth = 10
-	}
+	colWidth := max((opts.Width-totalDecorations)/2, 10)
 
 	type pendingLine struct {
 		text string
@@ -267,10 +261,7 @@ func renderSplitDiff(diff ParsedDiff, opts Options, getLineA, getLineB func(int,
 
 	flush := func() []alignedPair {
 		var pairs []alignedPair
-		maxLen := len(pendingDeletes)
-		if len(pendingInserts) > maxLen {
-			maxLen = len(pendingInserts)
-		}
+		maxLen := max(len(pendingInserts), len(pendingDeletes))
 		for idx := 0; idx < maxLen; idx++ {
 			var p alignedPair
 			if idx < len(pendingDeletes) {

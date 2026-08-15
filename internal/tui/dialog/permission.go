@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"strings"
 
+	"charm.land/bubbles/v2/viewport"
+	"charm.land/lipgloss/v2"
 	"github.com/idityage/goagent/coding"
 	"github.com/idityage/goagent/internal/tui/diffview"
 	"github.com/idityage/goagent/internal/tui/styles"
-	"charm.land/bubbles/v2/viewport"
-	"charm.land/lipgloss/v2"
 )
 
 type PermissionState struct {
@@ -42,10 +42,7 @@ func (p *PermissionState) Render(width, height int) string {
 
 	sb.WriteString(lipgloss.NewStyle().Underline(true).Render("Preview:") + "\n")
 
-	previewWidth := width - 10
-	if previewWidth < 40 {
-		previewWidth = 40
-	}
+	previewWidth := max(width-10, 40)
 
 	switch p.Request.PreviewKind {
 	case coding.PreviewDiff:
